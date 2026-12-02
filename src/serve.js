@@ -4,10 +4,10 @@
 // Settings in config.json → "serve": { "port": 8790, "key": "a long random password", "publicUrl": "https://your.domain/sing" }
 //   - the app sends the key in a header:  Authorization: Bearer <key>   (or  X-Sing-Key: <key>)
 //   - the MCP address is  <publicUrl>/mcp
-//   - finished songs are served at  <publicUrl>/files/<random name>.mp3 — no key needed, the random name is the lock
+//   - finished audio is served at  <publicUrl>/files/<random name>.mp3 or .ogg — no key needed, the random name is the lock
 // Put it behind HTTPS (a reverse proxy such as Caddy or Nginx, or a tunnel) before giving the address to a phone.
 import { createServer as httpServer } from 'node:http';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -40,10 +40,12 @@ httpServer(async (req, res) => {
     // the finished songs (a random name each; anyone with the link can listen, so share links only with your person)
     if (req.method === 'GET' && path.startsWith('/files/')) {
       const name = decodeURIComponent(path.slice(7));
-      const file = join(load().outDir, basename(name));
-      if (!/\.mp3$/i.test(name) || !existsSync(file)) { res.writeHead(404).end(); return; }
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': statSync(file).size, 'Cache-Control': 'private, max-age=86400' });
-      createReadStream(file).pipe(res);
+      if (name !== basename(name) || !/\.(mp3|ogg)$/i.test(name)) { res.writeHead(404).end(); return; }
+      const file = join(load().outDir, name);
+      const info = statSync(file, { throwIfNoEntry: false });
+      if (!info?.isFile()) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'Content-Type': /\.ogg$/i.test(name) ? 'audio/ogg' : 'audio/mpeg', 'Content-Length': info.size, 'Cache-Control': 'private, max-age=86400' });
+      createReadStream(file).on('error', () => res.destroy()).pipe(res);
       return;
     }
     if (path === '/' && req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('sing-mcp 在运行。MCP 地址是 /mcp'); return; }

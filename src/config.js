@@ -20,3 +20,10 @@ export function load() {
 export function save(c) {
   writeFileSync(CONFIG_PATH, JSON.stringify(c, null, 2), { mode: 0o600 });
 }
+
+export function separationPaths(config) {
+  const python = process.env.SING_SEPARATE_PYTHON || config.separate?.python;
+  const models = process.env.SING_SEPARATE_MODELS || config.separate?.models;
+  if (!python || !models) return null;
+  return { python: resolve(dirname(CONFIG_PATH), python), models: resolve(dirname(CONFIG_PATH), models) };
+}

@@ -2,3 +2,6 @@ node_modules/
 config.json
 out/
 *.har
+.venv/
+models/
+__pycache__/

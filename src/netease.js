@@ -64,3 +64,14 @@ export function parseLrc(lrc, offset = 0) {
   }
   return out.sort((a, b) => a.at - b.at);
 }
+
+export async function chorus(id, fetcher = get) {
+  if (!/^\d+$/.test(String(id))) return null;
+  try {
+    const res = await fetcher(`https://music.163.com/api/song/chorus?ids=[${id}]`, { signal: AbortSignal.timeout(5000) });
+    const data = await res.json();
+    const row = (data.chorus || data.data || []).find(r => String(r.id) === String(id));
+    const start = row?.startTime / 1000, end = row?.endTime / 1000;
+    return Number.isFinite(end) && start >= 0 && end > start ? { start, end } : null;
+  } catch { return null; }
+}

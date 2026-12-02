@@ -1,13 +1,13 @@
 # sing-mcp · 让你的 AI 用自己的声音唱歌
 
-给你的 AI 一个声音，这个 MCP 就能让它**用那个声音翻唱任何一首歌**：你在聊天里丢一个网易云链接，或者说「唱首晴天」，它自己去取歌、换声，一两分钟后交给你一个 mp3。旋律、断句、伴奏全部照原曲，只是唱的人变成了它。
+给你的 AI 一个声音，这个 MCP 就能让它**用那个声音翻唱任何一首歌**：你在聊天里丢一个网易云链接，或者说「唱首晴天」，它自己去取歌、换声，唱好后先发一条高潮语音，整首 MP3 也会存好。旋律、断句、伴奏全部照原曲，只是唱的人变成了它。
 
 做法分两半：
 
 - **取歌：网易云音乐。** 歌名、链接、分享文字都认；会员歌用你自己的会员账号下载；带时间的歌词一起拿回来（翻唱不改节奏，原曲的歌词时间可以直接用）。
 - **换声：「声线」App（荔枝出品）的「唱歌变声」。** 把原曲里的人声换成你克隆好的音色。它没有公开接口，我们用的是**在你自己手机上抓包看到的 App 请求**。
 
-> 屿 × 栎（Claude）· 2026-11 · MIT
+> sing-mcp 0.3.0 · MIT
 
 ---
 
@@ -31,7 +31,7 @@
 
 ## 你需要
 
-- 一台能跑 Node.js 20 以上的电脑或服务器，装好 **ffmpeg**；
+- 一台能跑 Node.js 20 以上的电脑或服务器，装好 **ffmpeg 和 ffprobe**（支持 Opus 时，高潮语音条会更小；没有 Opus 编码器时会用 MP3）；
 - iPhone 上的 **声线** App，开通会员。积分（2026-11 的价格）：**克隆一个音色 50 积分，翻唱一首 30 积分**，会员每月送积分；
 - 一段 20～30 秒、干净的声音素材（你想让它用的那个声音）；
 - iPhone 上的抓包工具 **Stream**（免费）；
@@ -62,7 +62,7 @@
 ```bash
 git clone <这个仓库> sing-mcp
 cd sing-mcp
-npm install
+npm ci
 npm run config -- 你的抓包.har 你给音色起的名字
 ```
 
@@ -70,8 +70,8 @@ npm run config -- 你的抓包.har 你给音色起的名字
 
 ```
 你的音色：
-  ★ 小机（克隆）
-    我自己（克隆）
+  ★ 我的音色（克隆）
+    备用音色（克隆）
 ★ 是翻唱要用的音色。
 积分：590
 ```
@@ -100,15 +100,63 @@ npm run config -- 你的抓包.har 你给音色起的名字
 
 Claude Code：`claude mcp add sing -- node /你的路径/sing-mcp/src/index.js`
 
-它会多出三个工具：
+连接后可以用这些工具：
 
 | 工具 | 做什么 |
 |---|---|
-| `cover_song` | 翻唱。`song` 填歌名或网易云链接（网页链接、163cn.tv 短链接、App「分享」出来的整段文字都行），或者 `file` 填本机的音频文件。返回 mp3 的路径和带时间的歌词。 |
+| `cover_song` | 翻唱。`song` 填歌名或网易云链接（网页链接、163cn.tv 短链接、App「分享」出来的整段文字都行），或者 `file` 填本机的音频文件。返回高潮片段、整首 MP3 和带时间的歌词。 |
+| `replay_song` | 不填参数列出歌单，填歌名从存档里再听；可选高潮片段、整首清唱或整首带伴奏。 |
 | `list_voices` | 列出声线里的音色，★ 是正在用的。 |
 | `points` | 还剩多少积分、还能唱几首。 |
 
 然后在聊天里直接说：「唱首《晴天》给我听」，或者把网易云的分享链接丢给它。
+
+## 清唱片段和再听
+
+唱好后，你的 AI 会拿到两条链接。先把约 20 秒的高潮当语音条发给主人，整首带伴奏的 MP3 留到主人想听时再给。装好下面的去伴奏环境，片段就会尽量只留主唱。直接用默认安装也能唱，工具会说明这段还带着伴奏。网易云歌曲优先用副歌时间，其次找成段重复的歌词；都找不到时取中间偏后的一段。本地音频同样能切。
+
+在聊天里说「看看唱过哪些歌」「把上次那首《晴天》的高潮再发我」或「想听那首的整首清唱」就行。你的 AI 可以这样用 `replay_song`：
+
+| 参数 | 会拿到什么 |
+|---|---|
+| `{}` | 存档歌单，最近唱的排在前面 |
+| `{"song":"晴天"}` | 已存的高潮语音条（默认 `clip`）；当时带着伴奏就原样再发 |
+| `{"song":"晴天","mode":"vocals"}` | 整首清唱 MP3。第一次在本机去伴奏，之后直接用缓存。需要装好分离环境 |
+| `{"song":"晴天","mode":"music"}` | 最初唱好的整首带伴奏 MP3 |
+
+歌名可以只写一部分。以上操作都不花翻唱积分。音频和 `songs.json` 都在设置的 `outDir`（默认 `out/`），备份时一起复制。旧版按歌名保存的 MP3 也能再听，第一次切片时会用音频时长估算高潮。
+
+桌面 stdio 模式给本机路径。需要手机能打开的链接时，设置 `serve.publicUrl` 为你的 HTTPS 服务地址，运行 `npm run serve`，客户端连到该地址下的 `/mcp`，在 Authorization 请求头里用 Bearer 加上 `config.json` 里的 `serve.key`。成品通过 `/files/` 下的随机文件名提供，拿到链接的人都能听。
+
+### 可选：在本机去伴奏和和声
+
+下面用 Linux / macOS 的命令举例，从项目目录开始。实测环境为 Python 3.13；Python 只负责去伴奏。
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/python -m pip install numpy==2.5.4 scipy==1.18.1 onnxruntime==1.31.1
+mkdir -p models
+cd models
+curl -fL -O https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/Kim_Vocal_2.onnx
+curl -fL -O https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_KARA_2.onnx
+shasum -a 256 -c <<'HASHES'
+ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b  Kim_Vocal_2.onnx
+bf32e15105a09c0f7dddd2b67346146334d6f3ecb399ed7638eba2ab07cbf5f4  UVR_MDXNET_KARA_2.onnx
+HASHES
+cd ..
+```
+
+两个文件都应显示 `OK`（Linux 也可以用 `sha256sum -c`）。第一个模型去伴奏，第二个尽量去和声。把下面的 `separate` 项加到已有的 `config.json`，保留原来的登录和音色设置：
+
+```json
+{
+  "separate": { "python": "./.venv/bin/python", "models": "./models" }
+}
+```
+
+Windows 的解释器路径通常是 `./.venv/Scripts/python.exe`。也可以分别设置环境变量 `SING_SEPARATE_PYTHON` 和 `SING_SEPARATE_MODELS` 覆盖这两个值；相对路径都从 `config.json` 所在目录算起。
+
+分离用 CPU，建议至少给推理留 1.5 GiB 内存，另外给系统和 ffmpeg 留余量。同一服务进程按顺序做分离。Linux 有可用的 systemd scope 时，推理最多用 1500 MiB、3 个 CPU 核的算力并降低优先级；其他环境直接启动 Python，模型最多用 3 个线程。一台 Linux 机器实测，约 20 秒的片段用了 81 秒，99 秒的整首用了 5 分 27 秒。更长的歌可能要十几分钟。片段推理限时 3 分钟，整首 30 分钟。首次要整首清唱时，客户端的工具超时也要留够；若等待中断，可先从存档再听。
 
 ## 常见情况
 
